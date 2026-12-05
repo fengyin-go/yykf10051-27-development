@@ -242,6 +242,18 @@ export const MODULES: ModuleMeta[] = [
     actionTargets: {"台账确认": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
     metrics: ["台账总数", "待确认台账", "已确认台账"],
   },
+  {
+    key: "handover",
+    name: "分幅移交单",
+    entity: "分幅移交单",
+    desc: "桥面分幅放行：按幅面登记复查结论与移交申请，夜间窗口引导资源分配后由签字人按实际通过范围签收，状态流转为已移交并同步完工验收清单。完整办理台见「分幅放行」。",
+    fields: ["移交单号", "幅面", "夜间窗口", "申请编号", "签字人", "放行范围", "负责人", "附注"],
+    statuses: ["候选", "待签收", "转下轮", "已移交"],
+    actions: ["签收移交"],
+    hold: null,
+    actionTargets: {"签收移交": "已移交"},
+    metrics: ["移交单总数", "待签收", "已移交"],
+  },
 ]
 
 export const MODULE_BY_KEY: Map<string, ModuleMeta> = new Map(

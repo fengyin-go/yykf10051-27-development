@@ -13,8 +13,12 @@ from app.seed import SEED_ROWS
 class Store:
     def __init__(self):
         self.path = Path(os.environ.get("WORKBENCH_DB", "runtime/workbench.sqlite3"))
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         self.active = ContextVar("workbench_transaction", default=None)
+        self.bootstrap()
+
+    def bootstrap(self):
+        """建表并写入各模块种子数据；新增模块键后重复调用只会补缺。"""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS modules (name TEXT PRIMARY KEY, records TEXT NOT NULL)"
@@ -26,6 +30,12 @@ class Store:
                     for name, rows in SEED_ROWS.items()
                 ],
             )
+
+    def reset_path(self, path: str | os.PathLike[str]):
+        """测试隔离用：切换到新的数据库文件并重新播种。"""
+        self.path = Path(path)
+        self.active = ContextVar("workbench_transaction", default=None)
+        self.bootstrap()
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
@@ -45,6 +55,28 @@ class Store:
             finally:
                 self.active.reset(token)
 
+    @contextmanager
+    def edit_many(self, modules):
+        """单个写事务内同时持有多个模块的记录列表，退出时统一落库。
+
+        分幅放行这类跨「幅面/结论/窗口/移交单/签字/验收清单」的编排
+        需要在一次流转里原子更新多张表，因此提供多模块版本。
+        """
+        names = list(modules)
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            records_map = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, "__many__", records_map))
+            try:
+                yield records_map
+            finally:
+                self.active.reset(token)
+                for name in names:
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(records_map[name], ensure_ascii=False), name),
+                    )
+
     @staticmethod
     def read(db, module):
         row = db.execute(
@@ -58,8 +90,13 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, current, payload = active
+            if current == "__many__":
+                if module in payload:
+                    return payload[module]
+                with closing(self.connect()) as other:
+                    return self.read(other, module)
+            return payload if module == current else self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 

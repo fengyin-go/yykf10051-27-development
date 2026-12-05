@@ -20,7 +20,7 @@
       </thead>
       <tbody>
         <tr v-for="row in moduleRows" :key="row.name">
-          <td>{{ row.name }}</td>
+          <td>{{ moduleLabel(row.name) }}<span class="module-key">{{ row.name }}</span></td>
           <td>{{ row.created }}</td>
           <td>{{ row.pending }}</td>
           <td>{{ row.abnormal }}</td>
@@ -34,6 +34,7 @@
 import { onMounted, ref } from 'vue'
 
 import { fetchJson } from '@/api/client'
+import { MODULE_BY_KEY } from '@/data/modules'
 
 type Overview = {
   cards: { label: string; value: number }[]
@@ -44,6 +45,9 @@ const cards = ref<Overview['cards']>([])
 const moduleRows = ref<Overview['modules']>([])
 
 const state = ref<'loading' | 'ready' | 'error'>('loading')
+function moduleLabel(key: string): string {
+  return MODULE_BY_KEY.get(key)?.name ?? key
+}
 async function reload() {
   state.value = 'loading'
   try {
@@ -57,3 +61,12 @@ async function reload() {
 }
 onMounted(reload)
 </script>
+
+<style scoped>
+.module-key {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  font-family: 'IBM Plex Mono', monospace;
+}
+</style>

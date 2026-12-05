@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services import SERVICES
 from app.store import store
 
 app = FastAPI(title="路面检测协作台", version="1.0.0")
@@ -30,8 +31,21 @@ def health() -> dict[str, object]:
 
 @app.get("/api/overview")
 def overview() -> dict[str, object]:
-    """运营概览：把各业务模块的待处理量汇总成看板卡片。"""
-    return store.overview()
+    """运营概览：把各业务模块的待处理量汇总成看板卡片。
+
+    分幅放行的支撑集合（幅面主数据、检测结论、窗口资源、签字、放行范围、
+    批次回执）是 handover 业务模块的内部表，不在概览中作为独立业务模块展示。
+    """
+    snapshot = store.overview()
+    business_names = set(SERVICES.keys())
+    modules = [row for row in snapshot["modules"] if row["name"] in business_names]
+    cards = [
+        {"label": "业务模块", "value": len(modules)},
+        {"label": "记录总数", "value": sum(row["created"] for row in modules)},
+        {"label": "待处理", "value": sum(row["pending"] for row in modules)},
+        {"label": "异常量", "value": sum(row["abnormal"] for row in modules)},
+    ]
+    return {"cards": cards, "modules": modules}
 
 
 # 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
